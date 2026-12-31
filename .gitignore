@@ -19,3 +19,6 @@ node_modules/
 # Local
 *.local.md
 .env
+
+# Rendered previews (HTML + screenshots)
+preview/

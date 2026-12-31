@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 410" width="1000" height="410" role="img" aria-labelledby="vq-title vq-desc">
+  <title id="vq-title">VQ-VAE 架构与两阶段训练</title>
+  <desc id="vq-desc">输入经 Encoder 得到连续向量，最近邻查表量化为码本索引，再由 Decoder 重构；梯度通过 straight-through 原样回传给 Encoder；第二阶段冻结离散表示后单独训练 PixelCNN 或 WaveNet 先验。</desc>
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#dc2626"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+    .title { font-size: 20px; font-weight: 600; }
+    .subtitle { font-size: 12.5px; fill: #64748b; }
+    .box-title { font-size: 14.5px; font-weight: 600; }
+    .box-sub { font-size: 11.5px; fill: #475569; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .label { font-size: 11px; fill: #64748b; }
+    .small { font-size: 10.5px; fill: #64748b; }
+    .note { font-size: 11.5px; fill: #475569; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="999" height="409" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+
+  <text x="32" y="42" class="title">VQ-VAE 架构与两阶段训练</text>
+  <text x="32" y="64" class="subtitle">前向最近邻查表，反向用 straight-through 复制梯度；自回归先验在 VQ-VAE 训练完成后单独拟合</text>
+
+  <line x1="750" y1="38" x2="780" y2="38" stroke="#3b82f6" stroke-width="2"/>
+  <text x="788" y="42" class="small">阶段一 · VQ-VAE</text>
+  <line x1="750" y1="58" x2="780" y2="58" stroke="#059669" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="788" y="62" class="small">阶段二 · 自回归先验</text>
+
+  <!-- 主流程 -->
+  <rect x="40" y="108" width="132" height="88" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="106" y="145" text-anchor="middle" class="box-title">输入 x</text>
+  <text x="106" y="167" text-anchor="middle" class="box-sub">图像 / 音频 / 视频</text>
+
+  <rect x="206" y="108" width="152" height="88" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="282" y="145" text-anchor="middle" class="box-title">Encoder</text>
+  <text x="282" y="167" text-anchor="middle" class="box-sub mono">z_e(x) ∈ R^D</text>
+
+  <rect x="386" y="108" width="240" height="88" rx="12" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="506" y="139" text-anchor="middle" class="box-title">最近邻量化</text>
+  <text x="506" y="159" text-anchor="middle" class="box-sub mono">k = argmin_j ‖z_e(x) − e_j‖</text>
+  <text x="506" y="179" text-anchor="middle" class="box-sub mono">z_q(x) = e_k</text>
+
+  <rect x="654" y="108" width="152" height="88" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="730" y="145" text-anchor="middle" class="box-title">Decoder</text>
+  <text x="730" y="167" text-anchor="middle" class="box-sub mono">p(x | z_q(x))</text>
+
+  <rect x="832" y="108" width="128" height="88" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="896" y="145" text-anchor="middle" class="box-title">重构 x̂</text>
+  <text x="896" y="167" text-anchor="middle" class="box-sub">重建数据</text>
+
+  <path d="M 172 152 H 204" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <path d="M 358 152 H 384" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <path d="M 626 152 H 652" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <path d="M 806 152 H 830" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+
+  <!-- 码本 -->
+  <rect x="386" y="252" width="240" height="82" rx="12" fill="#fffbeb" stroke="#fcd34d"/>
+  <text x="506" y="280" text-anchor="middle" class="box-title">Codebook（码本）</text>
+  <text x="506" y="302" text-anchor="middle" class="box-sub mono">e ∈ R^(K×D)</text>
+  <text x="506" y="320" text-anchor="middle" class="box-sub">仅由 codebook loss 更新</text>
+
+  <path d="M 500 200 V 250" fill="none" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+  <path d="M 512 250 V 202" fill="none" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+  <text x="490" y="231" text-anchor="end" class="small" style="fill:#92400e">查表</text>
+  <text x="522" y="231" text-anchor="start" class="small" style="fill:#92400e">更新码字</text>
+
+  <!-- 自回归先验 -->
+  <rect x="654" y="252" width="232" height="82" rx="12" fill="#ecfdf5" stroke="#34d399" stroke-dasharray="6 4"/>
+  <text x="770" y="280" text-anchor="middle" class="box-title">阶段二 · 自回归先验</text>
+  <text x="770" y="301" text-anchor="middle" class="box-sub">PixelCNN（图像）/ WaveNet（音频）</text>
+  <text x="770" y="320" text-anchor="middle" class="box-sub">在冻结的离散索引 k 上单独训练</text>
+
+  <path d="M 626 293 H 652" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-green)"/>
+  <text x="636" y="284" text-anchor="middle" class="small" style="fill:#047857">k</text>
+
+  <path d="M 770 250 V 202" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-green)"/>
+  <text x="782" y="232" class="small" style="fill:#047857">采样 z_q</text>
+
+  <!-- straight-through 反向路径 -->
+  <path d="M 636 152 V 92 H 282 V 104" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-red)"/>
+  <text x="459" y="83" text-anchor="middle" class="label" style="fill:#b91c1c">反向：∇_z L 原样复制给 Encoder（straight-through estimator）</text>
+
+  <text x="32" y="366" class="note">阶段一损失：L = log p(x | z_q(x)) + ‖sg[z_e(x)] − e‖₂² + β‖z_e(x) − sg[e]‖₂²，β = 0.25</text>
+  <text x="32" y="388" class="note">阶段二：冻结 Encoder / 码本 / Decoder，仅在离散索引上训练自回归先验；生成时先验采样 → Decoder 解码。</text>
+</svg>

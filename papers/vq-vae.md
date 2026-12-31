@@ -46,25 +46,28 @@ VQ-VAE 用可学习的离散码本替代连续瓶颈：encoder 输出 $z_e(x)$ �
 
 ### 2.1 整体数据流
 
-```mermaid
-flowchart LR
-    X["输入 x<br/>(图像/音频/视频)"] --> E["Encoder<br/>z_e(x)"]
-    E --> Q["最近邻查表<br/>k = argmin_j ‖z_e - e_j‖"]
-    C[("Codebook<br/>K×D 码字表")] --> Q
-    Q --> ZQ["量化后 z_q(x) = e_k"]
-    ZQ --> D["Decoder → x̂"]
-    Q -.->|离散索引 k| P["自回归先验<br/>PixelCNN / WaveNet<br/>(训完单独拟合)"]
-    P -.->|采样| ZQ
-```
+![VQ-VAE 架构：编码器 → 最近邻查表 → 解码器，阶段二在冻结的离散索引上单独拟合自回归先验](assets/vq-vae-architecture.svg)
 
 两阶段训练：先训 VQ-VAE（encoder + 码本 + decoder，先验固定为均匀），训完再在离散 latent 上**单独拟合一个自回归先验**用于生成。原文 §3.3 明确说先验与 VQ-VAE 联合训练"left as future research"。
 
 ### 2.2 离散潜变量与向量量化
 
-- 码本 $e \in \mathbb{R}^{K \times D}$：原文定义 $K$ 为离散 latent 空间大小（一个 $K$-way categorical），$D$ 为每个 embedding 向量 $e_i$ 的维度；共有 $K$ 个码字 $e_i \in \mathbb{R}^D$，$i \in \{1,\dots,K\}$（§3.1）。
-- **原文没有给出 $D$ 的具体数值**。$K$ 也只在部分实验的正文里写明：ImageNet $K=512$（§4.2）；VCTK 的 "discrete space is 512-dimensional" 指 $K=512$（§4.3，即 512 路 categorical）；音素对齐实验是 128 个可能 latent 值，即 $K=128$（§4.3）；二级 VQ-VAE 的 3 个 latent 各自 $K=512$（§4.2）。DM Lab 正文只说 "repeat the same experiment"，没有单独写 $K$；CIFAR-10 只说 varying $K$，没有给具体值。§4.1 反复出现的 "256 hidden units" 是卷积/residual block 的通道宽度，不是 $D$。
-- 注意术语：原文在 §4.3 把离散空间大小称为 "512-dimensional" / "128-dimensional" discrete space，即 "512/128 维 categorical"，**不要与码字向量维度 $D$ 混淆**。
-- 后验是确定性 one-hot（原文式 1）：
+码本 $e \in \mathbb{R}^{K \times D}$：原文定义 $K$ 为离散 latent 空间大小（一个 $K$-way categorical），$D$ 为每个 embedding 向量 $e_i$ 的维度；共有 $K$ 个码字 $e_i \in \mathbb{R}^D$，$i \in \{1,\dots,K\}$（§3.1）。
+
+**原文没有给出 $D$ 的具体数值。** 各实验给出的 $K$ 如下（§4.1 反复出现的 "256 hidden units" 是卷积 / residual block 的通道宽度，不是 $D$）：
+
+| 实验 | 离散空间大小 $K$ | 原文出处与备注 |
+|---|---|---|
+| ImageNet | 512 | §4.2 |
+| VCTK | 512 | §4.3；原文称 "512-dimensional discrete space"，即 512 路 categorical |
+| 音素对齐 | 128 | §4.3；25 Hz、encoder 下采样 640× |
+| 二级 VQ-VAE 的 3 个 latent | 各 512 | §4.2 |
+| DeepMind Lab | 正文未单独给出 | §4.2 只说 "repeat the same experiment" |
+| CIFAR-10 | 只说 varying $K$ | §4.1，未给具体值 |
+
+注意术语：原文在 §4.3 把离散空间大小称为 "512-dimensional" / "128-dimensional" discrete space，即 "512 / 128 维 categorical"，**不要与码字向量维度 $D$ 混淆**。
+
+后验是确定性 one-hot（原文式 1）：
 
 $$
 q(z = k \mid x) =
@@ -74,14 +77,15 @@ q(z = k \mid x) =
 \end{cases}
 $$
 
-- 量化即查表（原文式 2）：
+量化即查表（原文式 2）：
 
 $$
 z_q(x) = e_k, \qquad \text{where } k = \operatorname{argmin}_j \lVert z_e(x) - e_j \rVert_2
 $$
 
-- 训练时先验固定为均匀分布；原文据此把 ELBO 中的 KL 项看作常数 $\log K$ 并忽略（§3.1–3.2）。因此模型虽然以 VAE/ELBO 的形式表述，但 $q(z \mid x)$ 是确定性 one-hot，训练时没有采样和连续松弛；**评**：它更像"带学习式向量量化瓶颈的自编码器 + 码本"。
-- latent 是 field：原文说语音、图像、视频分别用 1D、2D、3D latent feature space（§3.1）；§3.2 给出的具体配置是 ImageNet 用 $32 \times 32$ 个 latents（§4.2 写作 $32 \times 32 \times 1$），CIFAR-10 用 $8 \times 8 \times 10$（共 640 个 latents）。
+训练时先验固定为均匀分布；原文据此把 ELBO 中的 KL 项看作常数 $\log K$ 并忽略（§3.1–3.2）。因此模型虽然以 VAE/ELBO 的形式表述，但 $q(z \mid x)$ 是确定性 one-hot，训练时没有采样和连续松弛；**评**：它更像"带学习式向量量化瓶颈的自编码器 + 码本"。
+
+latent 是 field：原文说语音、图像、视频分别用 1D、2D、3D latent feature space（§3.1）；§3.2 给出的具体配置是 ImageNet 用 $32 \times 32$ 个 latents（§4.2 写作 $32 \times 32 \times 1$），CIFAR-10 用 $8 \times 8 \times 10$（共 640 个 latents）。
 
 ### 2.3 训练：三项损失 + straight-through
 
@@ -121,15 +125,11 @@ $$
 minibatch 下不能直接用该式，原文给出指数滑动平均的在线版本（式 6–8）：
 
 $$
-N_i^{(t)} := \gamma N_i^{(t-1)} + (1-\gamma)\, n_i^{(t)}
-$$
-
-$$
-m_i^{(t)} := \gamma m_i^{(t-1)} + (1-\gamma) \sum_j z_{i,j}^{(t)}
-$$
-
-$$
-e_i^{(t)} := \frac{m_i^{(t)}}{N_i^{(t)}}
+\begin{aligned}
+N_i^{(t)} &:= \gamma N_i^{(t-1)} + (1-\gamma)\, n_i^{(t)} \\
+m_i^{(t)} &:= \gamma m_i^{(t-1)} + (1-\gamma) \sum_j z_{i,j}^{(t)} \\
+e_i^{(t)} &:= \frac{m_i^{(t)}}{N_i^{(t)}}
+\end{aligned}
 $$
 
 其中 $\gamma$ 是 0 到 1 之间的值，原文说实践中 $\gamma = 0.99$ 效果良好。**§3.2 明确注明 EMA "not used for the experiments in this work"**——它只出现在附录 A.1。
@@ -162,16 +162,19 @@ $$
 
 ### 4.2 图像与视频
 
-- **ImageNet（§4.2）**：$128 \times 128 \times 3$ 图像压到 $z = 32 \times 32 \times 1$ 离散空间（$K=512$），比特压缩约
+**ImageNet（§4.2）**：$128 \times 128 \times 3$ 图像压到 $z = 32 \times 32 \times 1$ 离散空间（$K=512$）。按输入 8 bit/像素、latent 每格 9 bit 码索引计，比特压缩约
 
 $$
-\frac{128 \times 128 \times 3 \times 8}{32 \times 32 \times 9} \approx 42.6
+\frac{128 \times 128 \times 3 \times 8}{32 \times 32 \times 9} \approx 42.6\times
 $$
 
-  （输入按 8 bit/像素计；latent 每格是 9 bit 码索引）。Figure 2 的左图/右图分别是原图和重构；原文说重构只比原图略糊，并指出可以把像素级 MSE 换成更感知的损失（如 GAN [12]），但留作 future work。PixelCNN 先验在离散 $32 \times 32 \times 1$ latent 上训练，容量花在全局结构而非像素级低层统计；采样见 Figure 3。
-- **DeepMind Lab（§4.2）**：$84 \times 84 \times 3$ 帧压到 $21 \times 21 \times 1$ latent，重构几乎与原图相同（nearly identical）；在该 latent 上训 PixelCNN 先验，采样见 Figure 4。
-- **二级 VQ-VAE（§4.2）**：在上述 $21 \times 21 \times 1$ latent 之上再训一个第二级 VQ-VAE（其 decoder 为 PixelCNN）。原文指出这种"强 decoder + 小 latent"的设置通常会让 VAE 发生 posterior collapse，但 VQ-VAE 的 latents 仍被有意义地使用：第二级只用 **3 个 latent 变量**（各自 $K=512$、各自独立的 embedding 空间）建模整幅图，因此整幅图被压到 $3 \times 9 = 27$ bit（少于一个 float32），不可能完美重构；Figure 5 展示从离散全局码重构的结果（保留场景纹理、房间布局、近处墙壁等，但不逐像素存储，纹理由 PixelCNN 程序化生成）。
-- **视频（§4.4）**：DeepMind Lab 动作条件生成。**Figure 7 的输入是前 6 帧**，随后按动作序列生成 **10 帧**（上排重复 "move forward"，下排重复 "move right"）。整个视频序列的生成都只在 latent 空间完成：先用先验模型 $p(z_1,\dots,z_T)$ 生成所有 latent，再用确定性 decoder 一次性映射回像素空间，局部几何保持正确；原文还提到无条件（不给动作）训练也得到类似结果，因篇幅未展示。
+Figure 2 的左图 / 右图分别是原图和重构；原文说重构只比原图略糊，并指出可以把像素级 MSE 换成更感知的损失（如 GAN [12]），但留作 future work。PixelCNN 先验在离散 $32 \times 32 \times 1$ latent 上训练，容量花在全局结构而非像素级低层统计；采样见 Figure 3。
+
+**DeepMind Lab（§4.2）**：$84 \times 84 \times 3$ 帧压到 $21 \times 21 \times 1$ latent，重构几乎与原图相同（nearly identical）；在该 latent 上训 PixelCNN 先验，采样见 Figure 4。
+
+**二级 VQ-VAE（§4.2）**：在上述 $21 \times 21 \times 1$ latent 之上再训一个第二级 VQ-VAE（其 decoder 为 PixelCNN）。原文指出这种"强 decoder + 小 latent"的设置通常会让 VAE 发生 posterior collapse，但 VQ-VAE 的 latents 仍被有意义地使用：第二级只用 **3 个 latent 变量**（各自 $K=512$、各自独立的 embedding 空间）建模整幅图，因此整幅图被压到 $3 \times 9 = 27$ bit（少于一个 float32），不可能完美重构；Figure 5 展示从离散全局码重构的结果（保留场景纹理、房间布局、近处墙壁等，但不逐像素存储，纹理由 PixelCNN 程序化生成）。
+
+**视频（§4.4）**：DeepMind Lab 动作条件生成。**Figure 7 的输入是前 6 帧**，随后按动作序列生成 **10 帧**（上排重复 "move forward"，下排重复 "move right"）。整个视频序列的生成都只在 latent 空间完成：先用先验模型 $p(z_1,\dots,z_T)$ 生成所有 latent，再用确定性 decoder 一次性映射回像素空间，局部几何保持正确；原文还提到无条件（不给动作）训练也得到类似结果，因篇幅未展示。
 
 ### 4.3 音频：最有说服力的一组实验
 

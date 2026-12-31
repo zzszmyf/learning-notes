@@ -37,20 +37,7 @@ Yandex Music 原来的推荐栈是典型的多阶段级联：
 
 ### 2.1 整体数据流
 
-```mermaid
-flowchart LR
-    U[User history<br/>8192 events] --> E[Shared Encoder<br/>History Compression]
-    E --> K[(Encoder memory K)]
-    E --> D[Semantic ID Decoder<br/>2 layers, beam 1024]
-    D --> S[SID tuples]
-    S --> M[SID-to-item mapper<br/>expand collision class]
-    M --> R[Ranking Module<br/>4 cross-attention blocks]
-    K --> D
-    K --> R
-    R --> O[Ranked recommendations]
-    T[Teacher Ranker<br/>0.6B, training only] -. distillation targets .-> R
-    TK[Semantic Tokenizer<br/>Qwen2.5-Omni + residual K-means] -. offline .-> D
-```
+![Sona 整体架构：共享 Encoder、Semantic ID Decoder、SID→item 映射与 Ranking Module 为 serving 部件，Tokenizer 与 Teacher Ranker 仅训练期使用](assets/sona-overview.svg)
 
 Serving 时只有 Encoder、Decoder、Ranking Module 三个部件；Teacher Ranker 和 Semantic Tokenizer 只用于训练。
 
@@ -61,19 +48,19 @@ Serving 时只有 Encoder、Decoder、Ranking Module 三个部件；Teacher Rank
 流程：
 
 1. **音频/文本表示**：冻结的 Qwen2.5-Omni 读入前 90 秒 mel 频谱 + 文本 prompt（标题、艺人、标签、年份等元数据），只做 prefill、不解码，取最后一层所有位置的 hidden states。
-2. **Refinement transformer**：4 层、4 头、d=512，对 Qwen 的输出做精炼，再对 T 个位置做 mean pooling，得到 256 维 item embedding `z`。
-3. **协同精调**：用两类协同对做 InfoNCE，同时加一个 alignment loss 让 `z` 靠近同一首歌的内容特征均值 `h_a`：
-   - `L = L_InfoNCE + λ_align * L_align`，`λ_align = 0.1`
+2. **Refinement transformer**：4 层、4 头、$d=512$，对 Qwen 的输出做精炼，再对 $T$ 个位置做 mean pooling，得到 256 维 item embedding $z$。
+3. **协同精调**：用两类协同对做 InfoNCE，同时加一个 alignment loss 让 $z$ 靠近同一首歌的内容特征均值 $h_a$：
+   - $\mathcal{L} = \mathcal{L}_{\mathrm{InfoNCE}} + \lambda_{\mathrm{align}}\,\mathcal{L}_{\mathrm{align}}$，其中 $\lambda_{\mathrm{align}} = 0.1$
    - 目标对来源 1：target-wise co-served（推荐系统一次响应里共同曝光、跨艺人），3 周窗口，约 220–240M 对
    - 目标对来源 2：NPMI co-listening（共同收听、同艺人、高 NPMI），3 个月窗口，约 20M 对
    - 两条流不相交，拼起来打乱后训练
-4. **残差 K-means**：3 级、每级 32,000 个 centroid，k-means++ 初始化，欧氏距离分配。第 1 级量化 `z`，第 2/3 级量化残差。每首歌得到 3 个码 `(c1, c2, c3)`。
+4. **残差 K-means**：3 级、每级 32,000 个 centroid，k-means++ 初始化，欧氏距离分配。第 1 级量化 $z$，第 2/3 级量化残差。每首歌得到 3 个码 $(c_1, c_2, c_3)$。
 
 这个 tokenizer 只在训练时用；serving 时 SID → item 是确定性映射，没有可学习参数。
 
 ### 2.3 用户历史表示
 
-输入是按时间排序的曝光事件序列 `u = (e1, ..., eT)`，`T <= T_max`。不足的位置用共享的 learned embedding padding。
+输入是按时间排序的曝光事件序列 $u = (e_1, \dots, e_T)$，$T \le T_{\max}$。不足的位置用共享的 learned embedding padding。
 
 每个事件由三个 embedder 求和：
 
@@ -83,33 +70,33 @@ Serving 时只有 Encoder、Decoder、Ranking Module 三个部件；Teacher Rank
 | Context | 智能音箱 flag、organic-feed flag | 分别 embedding 后求和 |
 | Feedback | like flag、play time | like flag embedding；play time / track duration = completion ratio，分桶后 embedding |
 
-事件 token：`x_t = ItemEmb(e_t) + ContextEmb(e_t) + FeedbackEmb(e_t)`。最前面加一个 CLS token：`X = [x_CLS, x_1, ..., x_T]`。
+事件 token：$x_t = \mathrm{ItemEmb}(e_t) + \mathrm{ContextEmb}(e_t) + \mathrm{FeedbackEmb}(e_t)$。最前面加一个 CLS token：$X = [x_{\mathrm{CLS}}, x_1, \dots, x_T]$。
 
 论文说"没有手工特征"，更准确的说法是**没有手工交叉特征**；分桶、hash 次数、completion ratio 仍然是人工设计的。
 
 ### 2.4 共享 Encoder 与 History Compression
 
-这是 Sona 在架构上最有意思的部分。完整历史 `N = 8192` 个事件，如果全部走深层 self-attention，serving 成本太高。History Compression 把历史拆成：
+这是 Sona 在架构上最有意思的部分。完整历史 $N = 8192$ 个事件，如果全部走深层 self-attention，serving 成本太高。History Compression 把历史拆成：
 
-- 近端 recent block `R`：`n_r = 2048` 个最近事件
-- 远端 long-term block `O`：`n_o = N - n_r` 个更早事件
+- 近端 recent block $R$：$n_r = 2048$ 个最近事件
+- 远端 long-term block $O$：$n_o = N - n_r$ 个更早事件
 
 四阶段编码：
 
-1. **双向 cross-attention**：两个单层 cross-attention block，`O` 读 `R`，`R` 读 `O`，得到增强的 `Õ`、`R̃`。
-2. **全历史 self-attention**：1 层，作用于 `[Õ; R̃]`，这是唯一混合整段历史的阶段。
-3. **深栈只作用于近端**：7 层 self-attention 只跑在 recent block 上，得到 `H_R`。
-4. **拼接读出**：`K = [X_O; H_R]`，所有 N 个位置对下游可见，但只有近端带深层编码。
+1. **双向 cross-attention**：两个单层 cross-attention block，$O$ 读 $R$，$R$ 读 $O$，得到增强的 $\tilde{O}$、$\tilde{R}$。
+2. **全历史 self-attention**：1 层，作用于 $[\tilde{O}; \tilde{R}]$，这是唯一混合整段历史的阶段。
+3. **深栈只作用于近端**：7 层 self-attention 只跑在 recent block 上，得到 $H_R$。
+4. **拼接读出**：$K = [X_O; H_R]$，所有 $N$ 个位置对下游可见，但只有近端带深层编码。
 
-Attention 成本约为 `Θ(L * n_r^2 * d + N^2 + 2 * n_r * n_o * d)`，相比全量深栈大约省一半。论文的离线消融（Table 7.7）显示 History Compression 在 8k 历史上 WPA 0.6033，略高于 full attention 的 0.6029；Teacher Recall@10 略低（0.6474 vs 0.6586）。也就是说，用它主要是买成本，质量上接近全注意力。
+Attention 成本约为 $\Theta(L \cdot n_r^2 \cdot d + N^2 + 2 \cdot n_r \cdot n_o \cdot d)$，相比全量深栈大约省一半。论文的离线消融（Table 7.7）显示 History Compression 在 8k 历史上 WPA 0.6033，略高于 full attention 的 0.6029；Teacher Recall@10 略低（0.6474 vs 0.6586）。也就是说，用它主要是买成本，质量上接近全注意力。
 
 ### 2.5 Decoder
 
 浅层自回归 transformer，2 层，在 SID 词表上逐级生成：
 
-```
-p(s1, ..., sL | u) = Π p(s_l | s_<l, K)，L = 3
-```
+$$
+p(s_1, \dots, s_L \mid u) = \prod_{l=1}^{L} p(s_l \mid s_{<l}, K), \qquad L = 3
+$$
 
 - 约束 beam search：用 tokenizer 的 trie 屏蔽非法前缀；serving 时 beam = 1024。
 - 码本不是 collision-free：一个 SID tuple 可能对应少量曲目；每个完成的 tuple 展开成完整的 collision class，交给 Ranking Module 排序。
@@ -119,8 +106,8 @@ p(s1, ..., sL | u) = Π p(s_l | s_<l, K)，L = 3
 
 生成式召回的弱点是 beam search 优化的是 token 序列似然，不是 item 相关性；SID 碰撞还会让不同曲目拿到同一个分数。Ranking Module 就是补这个洞：
 
-- **候选表示**：item ID、各级 SID code（独立 embedding）、前缀 n-gram；每个特征用多个 hash 函数映射到与 encoder 共享的 embedding 表；拼接后投影成 `e_i`。
-- **打分**：4 层 pre-norm cross-attention block，对共享的 `K` 做 cross-attention，得到 `ẽ_i`；再过一个 feed-forward scoring layer，输出 `n` 个 head 分数（最终配置是 2 个 teacher head 分数）。
+- **候选表示**：item ID、各级 SID code（独立 embedding）、前缀 n-gram；每个特征用多个 hash 函数映射到与 encoder 共享的 embedding 表；拼接后投影成 $e_i$。
+- **打分**：4 层 pre-norm cross-attention block，对共享的 $K$ 做 cross-attention，得到 $\tilde{e}_i$；再过一个 feed-forward scoring layer，输出 $n$ 个 head 分数（最终配置是 2 个 teacher head 分数）。
 - **合成**：固定权重的 combiner 把多 head 分数压成一个 scalar，对展开后的候选排序。
 
 关键点：Ranking Module 和 Decoder 共享同一个 Encoder，用户历史只编码一次。
@@ -142,7 +129,7 @@ Teacher 是给 Ranking Module 提供排序目标的"大模型"：
 训练分两阶段：
 
 1. **NIP 预训练**：next-item prediction，InfoNCE + in-batch negatives + 混合均匀尾负样本池，带 logQ correction；预训练结束后丢弃预测头。
-2. **多头排序精调**：主 head 做 pairwise，按参与度等级排序（like > play > skip > dislike），在相邻曝光对上用 logistic loss；其余 head 做 pointwise BCE。`L_teacher = L_pair + Σ L_BCE`。
+2. **多头排序精调**：主 head 做 pairwise，按参与度等级排序（like > play > skip > dislike），在相邻曝光对上用 logistic loss；其余 head 做 pointwise BCE。$\mathcal{L}_{\mathrm{teacher}} = \mathcal{L}_{\mathrm{pair}} + \sum \mathcal{L}_{\mathrm{BCE}}$。
 
 工程上有个关键设计：Teacher 在**时间线级别**的数据上训练，一条样本是一个用户的一年事件时间线；causal encoder 在每个位置给出当时的用户状态，candidate scorer 通过自定义 cross-attention mask 只看 anchor 之前的历史。这样一次 encoder pass 可以监督整条时间线上的所有 target（用 Triton kernel 实现）。这就是"把一年历史压进 teacher 权重"的含义——**数据跨度是一年，单次上下文仍是 8k**。
 
@@ -150,13 +137,13 @@ Teacher 是给 Ranking Module 提供排序目标的"大模型"：
 
 学生模型的联合损失：
 
-```
-L = L_NTP + L_rollout + L_impression
-```
+$$
+\mathcal{L} = \mathcal{L}_{\mathrm{NTP}} + \mathcal{L}_{\mathrm{rollout}} + \mathcal{L}_{\mathrm{impression}}
+$$
 
 - **L_NTP**：对每个 request 的正反馈 item，映射成 SID tuple，做 teacher-forced 的 next-token prediction；encoder 每个 request 只跑一次，每个正样本作为独立序列解码。
-- **L_rollout**：用当前 decoder 做 beam search（训练时 `B = 32`），把生成的 SID tuple 解析成曲目，成功解析的组成集合 `B`；Teacher 对 `B` 里的候选逐 head 打分；Ranking Module 回归 teacher 分数，per-head MAE。
-- **L_impression**：对日志里真实曝光的 item 集合 `I`，同样让 Teacher 打分，Ranking Module 回归，per-head MAE。
+- **L_rollout**：用当前 decoder 做 beam search（训练时 $B = 32$），把生成的 SID tuple 解析成曲目，成功解析的组成集合 $B$；Teacher 对 $B$ 里的候选逐 head 打分；Ranking Module 回归 teacher 分数，per-head MAE。
+- **L_impression**：对日志里真实曝光的 item 集合 $I$，同样让 Teacher 打分，Ranking Module 回归，per-head MAE。
 
 两个蒸馏源的组合很重要：
 
@@ -164,16 +151,13 @@ L = L_NTP + L_rollout + L_impression
 - 只用 rollouts：Teacher Recall 高，但 WPA 略低。
 - 两者都用：Teacher Recall 接近 rollouts，WPA 更高。
 
-最终权重是 `NTP : rollout : impression = 1 : 1 : 1`（Table B.3）。
+最终权重是 $\mathrm{NTP} : \mathrm{rollout} : \mathrm{impression} = 1 : 1 : 1$（Table B.3）。
 
 ## 4. 在线训练与推理：真正难的部分
 
 Sona 能在生产上跑，靠的是一整套在线闭环，而不是单点模型：
 
-```
-用户事件 → 实时事件流 → session 聚合（15 分钟窗口）
-        → 训练样本队列 → GPU trainer → 每 10 分钟同步一版模型
-```
+![Sona 在线训练闭环：用户事件 → 实时事件流 → session 聚合 → 训练样本队列 → GPU trainer → 模型同步上线](assets/sona-online-training.svg)
 
 - **新鲜度**：从事件发生到新模型上线，中位 45 分钟，p99 60 分钟；Teacher 每 24 小时刷新。
 - **Session 聚合**：按 user 分区，连续事件聚成 session；idle gap 几分钟 + 最小 15 分钟归因窗口；用内部 timer 驱动 session 超时。
