@@ -70,6 +70,7 @@ preview/                # 渲染产物（已 gitignore，不提交）
   - **不要在列表项内部放列 0 的 `$$` 块级公式**——GitHub 会把列表截断、后续文字错位。要么拆成普通段落，要么改成行内公式。
   - 表格单元格里禁止出现裸 `|`：用 `\mid`、`\lVert` / `\rVert`；行内代码里的 `|` 要写成 `\|`。
   - 用标准 LaTeX：`\le`、`\ge`、`\neq`、`\approx`、`\times`、`\tilde{}`、`\mathcal{}`、`\mathrm{}`；不要写 `<=`、`>=`、`!=` 或裸 Unicode 公式符号。
+  - GitHub 数学渲染不允许 `\operatorname`、`\DeclareMathOperator`、`\newcommand`、`\def`、`\require`、`\href`、`\bbox` 等宏；`argmin`/`argmax` 等写成 `\mathrm{argmin}_j` 或 `\mathop{\mathrm{argmin}}_j`（`lint_notes.py` 会拦截）。
   - 公式优先用 `$$` 块或 `$...$`，不要塞进代码围栏；代码围栏只放真正的代码/命令。
 - 换行与段落：
   - 段落之间恰好一个空行；不要在正文里用 `<br>` 强行换行。

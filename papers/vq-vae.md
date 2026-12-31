@@ -72,7 +72,7 @@ VQ-VAE 用可学习的离散码本替代连续瓶颈：encoder 输出 $z_e(x)$ �
 $$
 q(z = k \mid x) =
 \begin{cases}
-1 & \text{if } k = \operatorname{argmin}_j \lVert z_e(x) - e_j \rVert_2, \\
+1 & \text{if } k = \mathrm{argmin}_j \lVert z_e(x) - e_j \rVert_2, \\
 0 & \text{otherwise.}
 \end{cases}
 $$
@@ -80,7 +80,7 @@ $$
 量化即查表（原文式 2）：
 
 $$
-z_q(x) = e_k, \qquad \text{where } k = \operatorname{argmin}_j \lVert z_e(x) - e_j \rVert_2
+z_q(x) = e_k, \qquad \text{where } k = \mathrm{argmin}_j \lVert z_e(x) - e_j \rVert_2
 $$
 
 训练时先验固定为均匀分布；原文据此把 ELBO 中的 KL 项看作常数 $\log K$ 并忽略（§3.1–3.2）。因此模型虽然以 VAE/ELBO 的形式表述，但 $q(z \mid x)$ 是确定性 one-hot，训练时没有采样和连续松弛；**评**：它更像"带学习式向量量化瓶颈的自编码器 + 码本"。
