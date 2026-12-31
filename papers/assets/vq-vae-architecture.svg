@@ -21,9 +21,11 @@
     .subtitle { font-size: 12.5px; fill: #64748b; }
     .box-title { font-size: 14.5px; font-weight: 600; }
     .box-sub { font-size: 11.5px; fill: #475569; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "DejaVu Serif", "DejaVu Sans", "Times New Roman", serif; }
+    .var { font-style: italic; }
+    .up { font-style: normal; }
     .label { font-size: 11px; fill: #64748b; }
-    .small { font-size: 10.5px; fill: #64748b; }
+    .small { font-size: 11px; fill: #64748b; }
     .note { font-size: 11.5px; fill: #475569; }
   </style>
 
@@ -39,24 +41,24 @@
 
   <!-- 主流程 -->
   <rect x="40" y="108" width="132" height="88" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="106" y="145" text-anchor="middle" class="box-title">输入 x</text>
+  <text x="106" y="145" text-anchor="middle" class="box-title">输入 <tspan class="math var">x</tspan></text>
   <text x="106" y="167" text-anchor="middle" class="box-sub">图像 / 音频 / 视频</text>
 
   <rect x="206" y="108" width="152" height="88" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
   <text x="282" y="145" text-anchor="middle" class="box-title">Encoder</text>
-  <text x="282" y="167" text-anchor="middle" class="box-sub mono">z_e(x) ∈ R^D</text>
+  <text x="282" y="167" text-anchor="middle" class="box-sub math"><tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">e</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>) ∈ ℝ<tspan dy="-4.5" font-size="8">D</tspan></text>
 
   <rect x="386" y="108" width="240" height="88" rx="12" fill="#eef2ff" stroke="#a5b4fc"/>
   <text x="506" y="139" text-anchor="middle" class="box-title">最近邻量化</text>
-  <text x="506" y="159" text-anchor="middle" class="box-sub mono">k = argmin_j ‖z_e(x) − e_j‖</text>
-  <text x="506" y="179" text-anchor="middle" class="box-sub mono">z_q(x) = e_k</text>
+  <text x="506" y="160" text-anchor="middle" class="box-sub math"><tspan class="var">k</tspan> = <tspan class="up">argmin</tspan><tspan dy="3" font-size="8" class="var">j</tspan><tspan dy="-3"> ‖</tspan><tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">e</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>) − <tspan class="var">e</tspan><tspan dy="3" font-size="8" class="var">j</tspan><tspan dy="-3">‖</tspan></text>
+  <text x="506" y="181" text-anchor="middle" class="box-sub math"><tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">q</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>) = <tspan class="var">e</tspan><tspan dy="3" font-size="8" class="var">k</tspan></text>
 
   <rect x="654" y="108" width="152" height="88" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
   <text x="730" y="145" text-anchor="middle" class="box-title">Decoder</text>
-  <text x="730" y="167" text-anchor="middle" class="box-sub mono">p(x | z_q(x))</text>
+  <text x="730" y="167" text-anchor="middle" class="box-sub math"><tspan class="var">p</tspan>(<tspan class="var">x</tspan> | <tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">q</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan><tspan>))</tspan></text>
 
   <rect x="832" y="108" width="128" height="88" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
-  <text x="896" y="145" text-anchor="middle" class="box-title">重构 x̂</text>
+  <text x="896" y="145" text-anchor="middle" class="box-title">重构 <tspan class="math var">x̂</tspan></text>
   <text x="896" y="167" text-anchor="middle" class="box-sub">重建数据</text>
 
   <path d="M 172 152 H 204" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
@@ -67,7 +69,7 @@
   <!-- 码本 -->
   <rect x="386" y="252" width="240" height="82" rx="12" fill="#fffbeb" stroke="#fcd34d"/>
   <text x="506" y="280" text-anchor="middle" class="box-title">Codebook（码本）</text>
-  <text x="506" y="302" text-anchor="middle" class="box-sub mono">e ∈ R^(K×D)</text>
+  <text x="506" y="302" text-anchor="middle" class="box-sub math"><tspan class="var">e</tspan> ∈ ℝ<tspan dy="-4.5" font-size="8">K×D</tspan></text>
   <text x="506" y="320" text-anchor="middle" class="box-sub">仅由 codebook loss 更新</text>
 
   <path d="M 500 200 V 250" fill="none" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
@@ -79,18 +81,18 @@
   <rect x="654" y="252" width="232" height="82" rx="12" fill="#ecfdf5" stroke="#34d399" stroke-dasharray="6 4"/>
   <text x="770" y="280" text-anchor="middle" class="box-title">阶段二 · 自回归先验</text>
   <text x="770" y="301" text-anchor="middle" class="box-sub">PixelCNN（图像）/ WaveNet（音频）</text>
-  <text x="770" y="320" text-anchor="middle" class="box-sub">在冻结的离散索引 k 上单独训练</text>
+  <text x="770" y="320" text-anchor="middle" class="box-sub">在冻结的离散索引 <tspan class="math var">k</tspan> 上单独训练</text>
 
   <path d="M 626 293 H 652" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-green)"/>
-  <text x="636" y="284" text-anchor="middle" class="small" style="fill:#047857">k</text>
+  <text x="636" y="284" text-anchor="middle" class="small math" style="fill:#047857"><tspan class="var">k</tspan></text>
 
   <path d="M 770 250 V 202" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-green)"/>
-  <text x="782" y="232" class="small" style="fill:#047857">采样 z_q</text>
+  <text x="782" y="232" class="small">采样 <tspan class="math"><tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">q</tspan></tspan></text>
 
   <!-- straight-through 反向路径 -->
   <path d="M 636 152 V 92 H 282 V 104" fill="none" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-red)"/>
-  <text x="459" y="83" text-anchor="middle" class="label" style="fill:#b91c1c">反向：∇_z L 原样复制给 Encoder（straight-through estimator）</text>
+  <text x="459" y="83" text-anchor="middle" class="label" style="fill:#b91c1c">反向：∇<tspan class="math"><tspan class="var" dy="3" font-size="8">z</tspan><tspan dy="-3"> </tspan></tspan><tspan class="math var">L</tspan> 原样复制给 Encoder（straight-through estimator）</text>
 
-  <text x="32" y="366" class="note">阶段一损失：L = log p(x | z_q(x)) + ‖sg[z_e(x)] − e‖₂² + β‖z_e(x) − sg[e]‖₂²，β = 0.25</text>
+  <text x="32" y="366" class="note">阶段一损失：<tspan class="math"><tspan class="var">L</tspan> = log <tspan class="var">p</tspan>(<tspan class="var">x</tspan> | <tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">q</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>)) + ‖sg[<tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">e</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>)] − <tspan class="var">e</tspan>‖<tspan dy="3" font-size="8">2</tspan><tspan dy="-7" font-size="8">2</tspan><tspan dy="4"> + </tspan><tspan class="var">β</tspan>‖<tspan class="var">z</tspan><tspan dy="3" font-size="8" class="var">e</tspan><tspan dy="-3">(</tspan><tspan class="var">x</tspan>) − sg[<tspan class="var">e</tspan>]‖<tspan dy="3" font-size="8">2</tspan><tspan dy="-7" font-size="8">2</tspan></tspan><tspan dy="4">，</tspan><tspan class="math"><tspan class="var">β</tspan> = 0.25</tspan></text>
   <text x="32" y="388" class="note">阶段二：冻结 Encoder / 码本 / Decoder，仅在离散索引上训练自回归先验；生成时先验采样 → Decoder 解码。</text>
 </svg>
