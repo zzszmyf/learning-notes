@@ -42,10 +42,10 @@ PNG="$OUT_DIR/$NAME.png"
 
 # serve the preview over HTTP: gstack browse blocks file:// URLs.
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
-python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$OUT_DIR" >/dev/null 2>&1 &
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT" >/dev/null 2>&1 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
-URL="http://127.0.0.1:$PORT/$BASE.html"
+URL="http://127.0.0.1:$PORT/preview/$BASE.html"
 for _ in 1 2 3 4 5; do
   python3 -c "import urllib.request; urllib.request.urlopen('$URL', timeout=1)" 2>/dev/null && break
   sleep 0.3
