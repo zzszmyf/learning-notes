@@ -38,5 +38,5 @@ jobs:
           # Use DeepSeek V4.1 Flash for every model alias (Go subscription).
           opencode_model: deepseek-v4.1-flash
           claude_args: |
-            --allowedTools "mcp__deepseek-tools__*"
+            --allowedTools "mcp__deepseek-tools__*,Bash(python3 scripts/lint_notes.py:*),Bash(python3 scripts/render_notes.py:*),Bash(bash scripts/screenshot_doc.sh:*),Bash(/home/ubuntu/.claude/skills/gstack/browse/dist/browse:*)"
             --mcp-config '{"mcpServers":{"deepseek-tools":{"command":"/home/ubuntu/tools/node/bin/node","args":["/home/ubuntu/tools/claude-deepseek-tools-proxy/src/mcp.mjs"]}}}'
