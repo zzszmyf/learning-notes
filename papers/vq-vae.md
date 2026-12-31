@@ -10,8 +10,8 @@
 | 作者 | Aaron van den Oord, Oriol Vinyals, Koray Kavukcuoglu（DeepMind） |
 | arXiv | [1711.00937v2](https://arxiv.org/abs/1711.00937) |
 | 发表 | NeurIPS 2017（NIPS 30，pp. 6306–6315）；v1 2017-11-02，v2 2018-05-30 |
-| 篇幅 | 正文约 9 页 + 附录 |
-| 阅读日期 | 2027-01-01 |
+| 篇幅 | 正文 9 页 + 参考文献 + 附录 A |
+| 阅读日期 | 2027-01-01（本次依 arXiv v2 原文逐节核订） |
 | 关键词 | vector quantization, discrete latent, codebook, straight-through estimator, posterior collapse |
 
 ## 一句话总结
@@ -32,9 +32,10 @@ VQ-VAE 把自编码器的连续瓶颈换成一个可学习的离散码本：enco
 
 | 方法 | 思路 | 问题 |
 |---|---|---|
-| NVIL (Mnih & Gregor 2014) | 单样本目标 + 方差缩减 | 梯度方差大、收敛慢 |
-| VIMCO (Mnih & Rezende 2016) | 多样本目标（本文用 50 样本对比） | 计算贵，效果仍落后 |
-| Gumbel-softmax / Concrete (2016) | 连续松弛 + 退火逼近离散 | 前期低方差但有偏，后期无偏但高方差；作者实测其前身 soft-to-hard VQ **从头训不起来**——decoder 总能"反演"掉连续松弛，量化根本没发生 |
+| NVIL（Mnih & Gregor 2014） | 单样本目标 + 一组方差缩减技巧 | 梯度方差大、收敛慢 |
+| VIMCO（Mnih & Rezende 2016） | 多样本目标（本文对比时用 50 样本） | 计算贵，效果仍落后连续 VAE |
+| Gumbel-softmax / Concrete（2016） | 连续松弛 + 温度退火逼近离散 | 前期低方差但有偏，后期无偏但高方差；评测多停留在 MNIST、隐变量维度很小（如 ≤ 8） |
+| Soft-to-hard VQ（Agustsson et al. 2017） | 先训自编码器，再用可退火的连续松弛做向量量化、最后微调 | 作者实测这套松弛**从头训不起来**：decoder 总能把连续松弛"反演"掉，量化根本没发生 |
 
 另外一个痛点是 **posterior collapse**：decoder 够强时，VAE 的隐变量会被整体忽略，ELBO 退化成纯 decoder 模型。VQ-VAE 的确定性 one-hot 后验天然绕开了这个问题。
 
@@ -44,50 +45,70 @@ VQ-VAE 把自编码器的连续瓶颈换成一个可学习的离散码本：enco
 
 ```mermaid
 flowchart LR
-    X[输入 x<br/>图像/音频/视频] --> E[Encoder<br/>z_e(x)]
-    E --> Q[最近邻查表<br/>k = argmin_j ‖z_e - e_j‖]
-    C[(Codebook<br/>e ∈ R^{K×D})] --> Q
-    Q --> ZQ[量化后 z_q(x) = e_k]
-    ZQ --> D[Decoder → x̂]
-    Q -. 离散索引 k .-> P[自回归先验<br/>PixelCNN / WaveNet<br/>训练后单独拟合]
-    P -. 采样 .-> ZQ
+    X["输入 x<br/>(图像/音频/视频)"] --> E["Encoder<br/>z_e(x)"]
+    E --> Q["最近邻查表<br/>k = argmin_j ‖z_e - e_j‖"]
+    C[("Codebook<br/>K×D 码字表")] --> Q
+    Q --> ZQ["量化后 z_q(x) = e_k"]
+    ZQ --> D["Decoder → x̂"]
+    Q -. "离散索引 k" .-> P["自回归先验<br/>PixelCNN / WaveNet<br/>(训完单独拟合)"]
+    P -. "采样" .-> ZQ
 ```
 
 关键的两段式：先训自编码器（码本 + encoder + decoder），训完再在离散 latent 上**单独拟合一个自回归先验**用来生成。先验和 VQ-VAE 不联合训练——作者明确说这是 future work。
 
 ### 2.2 向量量化：确定性后验 + 均匀先验
 
-- 码本 `e ∈ R^{K×D}`：K 个 embedding，每个 D 维（图像实验 K=512、D=256）。
-- 后验是确定性 one-hot：`q(z=k|x) = 1` 当且仅当 `k = argmin_j ‖z_e(x) − e_j‖₂`。
-- 训练时先验取均匀分布 → ELBO 里的 KL 项是常数 `log K`，直接忽略。**没有 KL 对抗、没有采样**——"变分"其实是名不副实的，本质是一个带离散瓶颈的自编码器。
-- latent 是一个 field：图像 2D（ImageNet 128×128×3 → 32×32×1，CIFAR10 用 8×8×10），语音 1D，视频 3D。
+- 码本 $e \in \mathbb{R}^{K \times D}$：$K$ 个码字、每个 $D$ 维。论文明确给出的只有 $K$：ImageNet、DM Lab、音频实验都是 $K = 512$；**$D$ 的取值正文没有写**（CIFAR-10 实验里反复出现的 "256 hidden units" 是 residual block 的卷积宽度，不要误当成码字维度）。
+- 后验是确定性 one-hot（原文式 1）：
+
+$$
+q(z = k \mid x) =
+\begin{cases}
+1 & \text{if } k = \operatorname{argmin}_j \lVert z_e(x) - e_j \rVert_2 \\
+0 & \text{otherwise}
+\end{cases}
+$$
+
+- 量化即查表（原文式 2）：$z_q(x) = e_k$，其中 $k = \operatorname{argmin}_j \lVert z_e(x) - e_j \rVert_2$。
+- 训练时先验取均匀分布，ELBO 里的 KL 项恒为常数 $\log K$，直接忽略。**没有 KL 对抗、没有采样**——"变分"其实是名不副实的，本质是一个带离散瓶颈的自编码器。
+- latent 是一个 field：语音 1D、图像 2D、视频 3D；ImageNet 用 $32 \times 32 \times 1$ 的 latent field，CIFAR-10 用 $8 \times 8 \times 10$。
 
 ### 2.3 训练：三项损失 + straight-through
 
-量化（argmin 查表）几乎处处零梯度，VQ-VAE 用 straight-through estimator 硬扛：前向传量化值，反向把 decoder 的梯度原样复制给 encoder 输出，实现上就是 `z_q = z_e + sg[z_q − z_e]`。
+量化（argmin 查表）几乎处处零梯度，VQ-VAE 用 straight-through estimator 硬扛：前向传量化值，反向把 decoder 输入处的梯度原样复制给 encoder 输出，实现上等价于把量化输出写成 $z_e(x) + \mathrm{sg}[\,z_q(x) - z_e(x)\,]$（前向取值不变，反向对 $z_e$ 求导恒等）。原文总损失（式 3）：
 
-```
-L = log p(x | z_q(x))                    # 重构：训 decoder（STE 也传给 encoder）
-  + ‖sg[z_e(x)] − e‖₂²                   # codebook loss：把码字拉向 encoder 输出
-  + β · ‖z_e(x) − sg[e]‖₂²               # commitment loss：把 encoder 输出拉向它选的码字
-```
+$$
+\mathcal{L} = \log p(x \mid z_q(x)) + \lVert \mathrm{sg}[z_e(x)] - e \rVert_2^2 + \beta \, \lVert z_e(x) - \mathrm{sg}[e] \rVert_2^2
+$$
 
 三项各自的归属（注意不对称性）：
 
 | 损失项 | 更新谁 | 为什么 |
 |---|---|---|
-| 重构 | decoder（+ encoder 经 STE） | STE 路径上码本拿不到梯度 |
-| codebook loss（不带 β） | 仅码本 | 码本没有别的学习信号 |
-| commitment loss（β=0.25） | 仅 encoder | 防止 encoder 输出空间无界增长、不"承诺"任何码字 |
+| 重构 $\log p(x \mid z_q(x))$ | decoder（+ encoder 经 STE） | STE 路径上码本拿不到梯度 |
+| codebook loss $\lVert \mathrm{sg}[z_e(x)] - e \rVert_2^2$ | 仅码本 | 码本没有别的学习信号 |
+| commitment loss $\beta \lVert z_e(x) - \mathrm{sg}[e] \rVert_2^2$ | 仅 encoder | embedding 空间体积无约束会无限膨胀，必须让 encoder "承诺"它选的码字 |
 
-作者报告 β 在 0.1–2.0 之间结果都不敏感，实验统一用 0.25。
+作者报告 $\beta$ 从 0.1 到 2.0 结果都不敏感，实验统一用 $\beta = 0.25$。
 
-**Appendix A.1 的 EMA 码本更新**：codebook loss 的最优解就是"最近邻集合的均值"（K-means 的闭式解），minibatch 下可用指数滑动平均在线逼近（γ=0.99）。论文实验里没实际用 EMA，但这套更新后来成了几乎所有 VQ 实现的默认选项，因为直接梯度更新码本容易死码。
+**似然怎么算**（原文 3.2 末，笔记此前漏了这段）：完整模型 $\log p(x) = \log \sum_k p(x \mid z_k)\, p(z_k)$；decoder 是按 MAP 推断训的，收敛后不会给 $z \neq z_q(x)$ 留概率质量，于是 $\log p(x) \approx \log p(x \mid z_q(x))\, p(z_q(x))$；且由 Jensen 不等式该值是下界：$\log p(x) \geq \log p(x \mid z_q(x))\, p(z_q(x))$。所以 §4.1 报的所有数字都是**似然下界**——原文明确写了 "All reported likelihoods are lower bounds"。
+
+**Appendix A.1 的 EMA 码本更新**：codebook loss 的最优解就是"最近邻集合的均值"（K-means 的闭式解 $e_i = \frac{1}{n_i} \sum_j z_{i,j}$），minibatch 下可用指数滑动平均在线逼近：
+
+$$
+N_i^{(t)} := \gamma N_i^{(t-1)} + (1 - \gamma) \, n_i^{(t)}
+$$
+
+$$
+m_i^{(t)} := \gamma m_i^{(t-1)} + (1 - \gamma) \sum_j z_{i,j}^{(t)}, \qquad e_i^{(t)} := \frac{m_i^{(t)}}{N_i^{(t)}}
+$$
+
+其中 $\gamma = 0.99$。注意原文明说 EMA **没有用于本文实验**（"not used for the experiments in this work"），但这套更新后来成了几乎所有 VQ 实现的默认选项，因为直接梯度更新码本容易死码。
 
 ## 3. 两阶段训练配方
 
-1. **阶段一：训 VQ-VAE**（encoder + 码本 + decoder，先验固定为均匀）。CIFAR-10 配置：2 层 stride-2 卷积 + 2 个 residual block，全程 256 hidden units，Adam lr 2e-4，batch 128，250k 步。
-2. **阶段二：拟合先验**。在冻结的离散 latent 上训自回归模型——图像用 PixelCNN（只需空间 mask），语音用 WaveNet。生成时先在 latent 空间采样，再用 decoder 解码。
+1. **阶段一：训 VQ-VAE**（encoder + 码本 + decoder，先验固定为均匀）。CIFAR-10 配置：2 层 stride-2 卷积（窗口 4×4）+ 2 个 residual block（ReLU → 3×3 conv → ReLU → 1×1 conv），全部 256 hidden units；Adam lr 2e-4，batch 128，250k 步。
+2. **阶段二：拟合先验**。在冻结的离散 latent 上训自回归模型——图像用 PixelCNN（单通道，只需空间 mask），语音用 WaveNet。生成时先在 latent 空间采样，再用 decoder 解码。
 
 这个"AE 先离散化、自回归先验后接管全局结构"的分工，就是后来 DALL·E 的 dVAE + transformer、TIGER 的 Semantic ID + T5 decoder 的原型。
 
@@ -95,28 +116,36 @@ L = log p(x | z_q(x))                    # 重构：训 decoder（STE 也传给 
 
 ### 4.1 CIFAR-10：离散追平连续（bits/dim，越低越好）
 
-| 模型 | NLL (bits/dim) |
+| 模型 | NLL（bits/dim，均为似然下界） |
 |---|---|
 | 连续 VAE | 4.51 |
 | **VQ-VAE** | **4.67** |
 | VIMCO（50 样本） | 5.14 |
 
-结论：第一个把"离散隐变量"做到和连续 VAE 同一量级的模型。作为参考，当时的深卷积 VAE 报 4.54。
+注意：**论文全文没有编号表格**，这组数字直接写在 §4.1 正文里。作为参考，当时的深卷积 VAE（Gregor et al., *Towards Conceptual Compression*）报 4.54。
+
+结论：第一个把"离散隐变量"做到和连续 VAE 同一量级的模型。
 
 ### 4.2 图像与视频
 
-- **ImageNet 128×128×3 → 32×32×1 latent（K=512）**：比特压缩约 **42.6×**（`128·128·3·8 / 32·32·9`）。重构只比原图略糊；PixelCNN 先验采样在 latent 空间进行，容量花在全局结构而不是像素级噪声上。
-- **DM Lab 84×84×3 → 21×21×1**：重构几乎和原图一致。
-- **二级 VQ-VAE**：把 21×21×1 再压成 3 个 latent（3 × 9 bit ≈ 27 bit，不到一个 float32），接 PixelCNN decoder。这正是会把普通 VAE 打进 posterior collapse 的配置，VQ-VAE 的 latent 仍被有意义地使用。
-- **视频**：DM Lab 动作条件生成，前几帧 + 动作序列，**整个生成过程都在 latent 空间完成**（先验自回归出 latent 序列，最后一次性 decode），局部几何保持正确。
+- **ImageNet**：$128 \times 128 \times 3$ 图像压到 $z = 32 \times 32 \times 1$ 离散 latent（$K = 512$），比特压缩约
+
+$$
+\frac{128 \times 128 \times 3 \times 8}{32 \times 32 \times 9} \approx 42.6
+$$
+
+（输入按 8 bit/像素计；latent 每格是一个 9 bit 的码索引）。重构只比原图略糊；原文也承认这里可以用感知损失/GAN 替代 MSE，留作 future work。PixelCNN 先验容量花在全局结构而不是像素级噪声上。
+- **DM Lab**：$84 \times 84 \times 3$ → $21 \times 21 \times 1$，重构几乎和原图一致。
+- **二级 VQ-VAE**：在 $21 \times 21 \times 1$ 之上再训一层（decoder 换成 PixelCNN），全图只压到 3 个 latent 变量（各 $K = 512$），共 $3 \times 9 = 27$ bit——不到一个 float32。这正是会把普通 VAE 打进 posterior collapse 的配置，VQ-VAE 的 latent 仍被有意义地使用（27 bit 的信息量摆在那里，模型确实无法完美重构，但保留的是全局结构）。
+- **视频**：DM Lab 动作条件生成，输入前几帧 + 动作序列，采样 6 帧；**整个生成过程都在 latent 空间完成**（先验自回归出 latent 序列，最后用确定性 decoder 一次性解码），局部几何保持正确。
 
 ### 4.3 音频：最有说服力的一组实验
 
-- **VCTK（109 说话人）**：WaveNet 式膨胀卷积 encoder（6 层 stride-2），latent 比原始波形小 64×；decoder 条件在 speaker one-hot 上。
+- **VCTK（109 说话人）**：encoder 为 6 层 stride-2 卷积（窗口 4），latent 比原始波形小 64×，离散空间 512 维；decoder 同时条件在 latent 和 speaker one-hot 上。
 - **内容/音色解耦**：64× 压缩让波形级信息必然丢失，重构保留了文本内容但韵律改变——说明 latent 学到的是内容抽象层。
 - **Speaker conversion**：用说话人 A 的 latent + 说话人 B 的 speaker embedding 解码，得到"B 的声音说 A 的话"。
-- **无条件生成**：LibriSpeech 460 说话人、128× 压缩，先验在 2.56 秒（320 个 latent 步）上训练。同期最好的 WaveNet 无条件采样只有咿呀声（babbling），VQ-VAE 的采样**包含清晰的词和半个句子**——等于无监督学到了一个音素级的语言模型。
-- **音素对齐验证**：把 128 个离散 latent 值映射到 41 个音素（取条件最可能的音素），41 分类准确率 **49.3%**（随机基线 7.2%）。离散码确实是高阶语音描述子。
+- **无条件生成**：LibriSpeech 460 说话人、128× 压缩，先验在 40960 个波形步（2.56 秒 → 320 个 latent 步）上训练。同期最好的 WaveNet 无条件采样只有咿呀声（babbling），VQ-VAE 的采样**包含清晰的词和半个句子**——等于无监督学到了一个音素级的语言模型。
+- **音素对齐验证**：128 维离散空间运行在 640 Hz（encoder 下采样 25×），把 128 个 latent 值一一映射到 41 个音素（取条件最可能的音素），41 分类准确率 **49.3%**（随机 latent 空间基线 7.2%）。原文脚注还说明：若允许 latent 依赖前序（bi/tri-gram），对齐还能更高。离散码确实是高阶语音描述子。
 
 ## 5. 批判性评估
 
@@ -163,7 +192,7 @@ L = log p(x | z_q(x))                    # 重构：训 decoder（STE 也传给 
 
 1. **不可微操作用 STE 硬过**：argmin 查表、top-k 离散化这类操作，"前向量化、反向复制梯度"足够粗糙但足够好用，比精心设计的松弛（soft-to-hard、Gumbel 退火）在工程上更稳。
 2. **两个目标不一致的模块，用 stop-gradient 切开各训各的**：codebook loss 和 commitment loss 一侧各挂一个 sg，这是所有多模块"手工梯度分配"设计的模板。
-3. **压缩即抽象**：把 64×/128× 有损压缩强加给瓶颈，逼着 latent 只保留跨维度的高阶结构（内容、音素、物体），低-level 噪声留给 decoder。这个"capacity squeeze"思路可以直接搬到特征工程上。
+3. **压缩即抽象**：把 64×/128× 有损压缩强加给瓶颈，逼着 latent 只保留跨维度的高阶结构（内容、音素、物体），low-level 噪声留给 decoder。这个"capacity squeeze"思路可以直接搬到特征工程上。
 4. **离散化 + 自回归先验是可组合的生成配方**：表征学习和生成建模分开做、接口是离散 token——比端到端联合训练稳定得多，代价是两阶段的信息天花板。
 5. **码本健康度是被原论文低估的坑**：复用 VQ 时务必监控 codebook usage/perplexity，默认上 EMA 更新和死码重启（这两条都是后续实践、不是原论文内容）。
 
@@ -171,11 +200,11 @@ L = log p(x | z_q(x))                    # 重构：训 decoder（STE 也传给 
 
 | 术语 | 含义 |
 |---|---|
-| Codebook | 可学习的 embedding 表 `e ∈ R^{K×D}`，K 个 D 维码字 |
+| Codebook | 可学习的码字表 $e \in \mathbb{R}^{K \times D}$，$K$ 个 $D$ 维码字 |
 | VQ (Vector Quantization) | 最近邻查表把连续向量映射到码字，经典的信号压缩技术 |
 | STE (Straight-Through Estimator) | 前向用量化值、反向把梯度当作恒等映射复制过去的梯度近似 |
 | sg[·] (stop-gradient) | 前向恒等、反向零梯度的算子，用来冻结某一侧的参数更新 |
-| Commitment loss | `β‖z_e − sg[e]‖²`，约束 encoder 输出靠近其选中的码字 |
+| Commitment loss | $\beta \lVert z_e(x) - \mathrm{sg}[e] \rVert_2^2$，约束 encoder 输出靠近其选中的码字 |
 | Posterior collapse | 强 decoder 下 VAE 隐变量被忽略、KL→0 的失效模式 |
 | EMA codebook update | 用滑动平均代替梯度更新码字，等价在线 K-means |
 | RVQ (Residual Quantization) | 逐级量化残差的多级码本，VQ-VAE 思想的堆叠形态 |
@@ -185,11 +214,12 @@ L = log p(x | z_q(x))                    # 重构：训 decoder（STE 也传给 
 ## 8. 原文重要图表
 
 - Figure 1：VQ-VAE 结构图（左：前向数据流；右：梯度流向与三项损失的归属）
-- Figure 2/3：ImageNet 重构 / PixelCNN 先验采样
+- Figure 2/3：ImageNet $32 \times 32 \times 1$ 重构 / PixelCNN 先验采样
+- Figure 4：DM Lab latent 先验采样解码
 - Figure 5：二级 VQ-VAE 从 27 bit 全局码重构 DM Lab 帧
-- Figure 6/7：VCTK 重构的频谱对比（内容保留、韵律改变）
-- Table 1（Section 4.1 内）：CIFAR-10 上 VAE / VQ-VAE / VIMCO 的 NLL 对比
-- Appendix A.1：EMA 码本更新公式
+- 音频频谱对比图（VCTK 重构，内容保留、韵律改变）与视频生成序列图：按图序前者为 Figure 6、后者为 Figure 7——但 arXiv v2 的音频节正文把频谱图也引作 "Figure 7"，与视频节冲突，引用有误
+- **全文没有编号表格**：CIFAR-10 的 NLL 对比（4.51 / 4.67 / 5.14）直接写在 §4.1 正文里
+- Appendix A.1：EMA 码本更新（式 4–8）
 
 ## 9. 延伸阅读
 
