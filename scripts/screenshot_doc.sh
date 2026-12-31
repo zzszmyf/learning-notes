@@ -38,8 +38,18 @@ if [ "$BASE" != "$NAME" ]; then
   HTML="$OUT_DIR/$NAME.html"
 fi
 
-URL="file://$HTML"
 PNG="$OUT_DIR/$NAME.png"
+
+# serve the preview over HTTP: gstack browse blocks file:// URLs.
+PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$OUT_DIR" >/dev/null 2>&1 &
+SERVER_PID=$!
+trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+URL="http://127.0.0.1:$PORT/$BASE.html"
+for _ in 1 2 3 4 5; do
+  python3 -c "import urllib.request; urllib.request.urlopen('$URL', timeout=1)" 2>/dev/null && break
+  sleep 0.3
+done
 
 B="${GSTACK_BROWSE:-}"
 if [ -z "$B" ]; then
@@ -55,6 +65,17 @@ if [ -z "$B" ]; then
 fi
 if [ -z "$B" ] && command -v browse >/dev/null 2>&1; then
   B="$(command -v browse)"
+fi
+
+# gstack browse runs on bun; make the action-installed bun discoverable, and
+# reuse the machine-wide Playwright cache when the runner HOME has none.
+if [ -d "$HOME/.bun/bin" ]; then
+  PATH="$HOME/.bun/bin:$PATH"
+  export PATH
+fi
+if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d "/home/ubuntu/.cache/ms-playwright" ]; then
+  PLAYWRIGHT_BROWSERS_PATH=/home/ubuntu/.cache/ms-playwright
+  export PLAYWRIGHT_BROWSERS_PATH
 fi
 
 if [ -n "$B" ]; then
