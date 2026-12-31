@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import os
 import pathlib
 import re
 import shutil
@@ -310,7 +311,14 @@ def render_file(md_path: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path:
     body = render_markdown(text)
     body = restore_math(body, keeper)
 
-    base_href = md_path.resolve().parent.as_uri() + "/"
+    # Use a relative base so the preview works both via file:// and when the
+    # repo root is served over HTTP (screenshot_doc.sh serves it so assets
+    # such as papers/assets/*.svg load under the same origin).
+    base_href = (
+        os.path.relpath(md_path.resolve().parent, out_dir.resolve())
+        .replace(os.sep, "/")
+        + "/"
+    )
     page = PAGE_TEMPLATE.format(
         title=html.escape(md_path.stem),
         base_href=html.escape(base_href, quote=True),
