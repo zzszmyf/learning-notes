@@ -234,7 +234,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
     border-radius: 12px;
   }}
   h1, h2, h3, h4 {{ line-height: 1.35; margin-top: 1.6em; margin-bottom: 0.7em; }}
-  h1 {{ font-size: 1.9em; border-bottom: 1px solid #d8dee4; padding-bottom: 0.3em; margin-top: 0; }}
+  h1 {{ font-size: 1.9em; border-bottom: 1px solid #d8dee4; padding-bottom: 0.3em; margin-top: 0; text-wrap: balance; }}
   h2 {{ font-size: 1.45em; border-bottom: 1px solid #d8dee4; padding-bottom: 0.3em; }}
   h3 {{ font-size: 1.2em; }}
   p {{ margin: 0.85em 0; }}

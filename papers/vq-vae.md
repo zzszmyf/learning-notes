@@ -1,4 +1,4 @@
-# VQ-VAE (Neural Discrete Representation Learning) 阅读笔记
+# VQ-VAE 阅读笔记
 
 > 把 VAE 的连续隐变量换成"最近邻查表"的离散码本——现代生成式 AI token 化的起点
 
