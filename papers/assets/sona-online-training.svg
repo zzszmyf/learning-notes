@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 214" width="1000" height="214" role="img" aria-labelledby="online-title online-desc">
+  <title id="online-title">Sona 在线训练与推理闭环</title>
+  <desc id="online-desc">用户事件经实时事件流、15 分钟窗口的 session 聚合进入训练样本队列，GPU trainer 每 10 分钟同步一版模型，事件到上线中位 45 分钟。</desc>
+  <defs>
+    <marker id="loop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #0f172a; }
+    .title { font-size: 18px; font-weight: 600; }
+    .subtitle { font-size: 12px; fill: #64748b; }
+    .node-title { font-size: 13px; font-weight: 600; }
+    .node-sub { font-size: 10.5px; fill: #475569; }
+    .note { font-size: 11px; fill: #475569; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="999" height="213" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+
+  <text x="32" y="36" class="title">在线训练与推理闭环</text>
+  <text x="32" y="57" class="subtitle">从事件发生到新模型上线：中位 45 分钟，p99 60 分钟；Teacher 每 24 小时刷新</text>
+
+  <rect x="19" y="82" width="142" height="78" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="90" y="114" text-anchor="middle" class="node-title">用户事件</text>
+  <text x="90" y="136" text-anchor="middle" class="node-sub">曝光 · 播放 · 反馈</text>
+
+  <rect x="183" y="82" width="142" height="78" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="254" y="114" text-anchor="middle" class="node-title">实时事件流</text>
+  <text x="254" y="136" text-anchor="middle" class="node-sub">流式接入</text>
+
+  <rect x="347" y="82" width="142" height="78" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="418" y="114" text-anchor="middle" class="node-title">Session 聚合</text>
+  <text x="418" y="136" text-anchor="middle" class="node-sub">15 分钟窗口</text>
+
+  <rect x="511" y="82" width="142" height="78" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="582" y="114" text-anchor="middle" class="node-title">训练样本队列</text>
+  <text x="582" y="136" text-anchor="middle" class="node-sub">history join</text>
+
+  <rect x="675" y="82" width="142" height="78" rx="12" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="746" y="114" text-anchor="middle" class="node-title">GPU trainer</text>
+  <text x="746" y="136" text-anchor="middle" class="node-sub">每 10 分钟一版</text>
+
+  <rect x="839" y="82" width="142" height="78" rx="12" fill="#fffbeb" stroke="#fcd34d"/>
+  <text x="910" y="114" text-anchor="middle" class="node-title">模型同步上线</text>
+  <text x="910" y="136" text-anchor="middle" class="node-sub">中位 45 分钟</text>
+
+  <path d="M 161 121 H 181" fill="none" stroke="#64748b" stroke-width="1.7" marker-end="url(#loop-arrow)"/>
+  <path d="M 325 121 H 345" fill="none" stroke="#64748b" stroke-width="1.7" marker-end="url(#loop-arrow)"/>
+  <path d="M 489 121 H 509" fill="none" stroke="#64748b" stroke-width="1.7" marker-end="url(#loop-arrow)"/>
+  <path d="M 653 121 H 673" fill="none" stroke="#64748b" stroke-width="1.7" marker-end="url(#loop-arrow)"/>
+  <path d="M 817 121 H 837" fill="none" stroke="#64748b" stroke-width="1.7" marker-end="url(#loop-arrow)"/>
+
+  <text x="32" y="190" class="note">一致性保障：inference log + history cutoff 按 session ID join，重建样本时 re-read profile，确保训练样本与 serving 看到同一段历史。</text>
+</svg>

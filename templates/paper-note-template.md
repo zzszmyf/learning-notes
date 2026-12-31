@@ -26,11 +26,11 @@
 
 ### 2.1 整体数据流
 
-```mermaid
-flowchart LR
-    A[Input] --> B[Module]
-    B --> C[Output]
-```
+![{{架构图的中文描述}}](assets/{{slug}}-architecture.svg)
+
+{{图注：一段话复述数据流，标出输入、各模块与输出。}}
+
+> 图表规范：不要用 Mermaid / ASCII 图。按 `CLAUDE.md` 规范绘制独立 SVG 放到 `papers/assets/`，并完成渲染 + 截图目检后再提交。
 
 ### 2.2 关键模块
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## 3. 训练目标
 
-{{损失函数、监督信号、训练阶段}}
+{{损失函数、监督信号、训练阶段；公式用 `$$` 块级 LaTeX，不要放进代码围栏}}
 
 ## 4. 实验
 
@@ -58,25 +58,25 @@ flowchart LR
 
 ### 5.1 真正有价值的点
 
-1. 
-2. 
-3. 
+1.
+2.
+3.
 
 ### 5.2 需要打问号的地方
 
-1. 
-2. 
-3. 
+1.
+2.
+3.
 
 ### 5.3 与相关工作的关系
 
-- 
+-
 
 ## 6. 可迁移的 Takeaway
 
-1. 
-2. 
-3. 
+1.
+2.
+3.
 
 ## 7. 关键术语
 
@@ -91,4 +91,12 @@ flowchart LR
 
 ## 9. 延伸阅读
 
-- 
+-
+
+<!--
+提交前删除本节并逐项确认：
+- [ ] python3 scripts/lint_notes.py 通过
+- [ ] python3 scripts/render_notes.py 渲染 HTML
+- [ ] bash scripts/screenshot_doc.sh 截图并目检（含 SVG）
+- [ ] 更新 papers/README.md 与根 README.md 索引
+-->
