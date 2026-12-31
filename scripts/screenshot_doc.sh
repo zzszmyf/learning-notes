@@ -22,7 +22,11 @@ NAME="${2:-$BASE}"
 OUT_DIR="$ROOT/preview"
 mkdir -p "$OUT_DIR"
 
-python3 "$ROOT/scripts/render_notes.py" "$MD" --out-dir "$OUT_DIR" --quiet
+if ! python3 "$ROOT/scripts/render_notes.py" "$MD" --out-dir "$OUT_DIR" --quiet; then
+  echo "Renderer missing or failed; trying: python3 -m pip install --user markdown-it-py" >&2
+  python3 -m pip install --user --quiet markdown-it-py >/dev/null 2>&1 || true
+  python3 "$ROOT/scripts/render_notes.py" "$MD" --out-dir "$OUT_DIR" --quiet
+fi
 
 HTML="$OUT_DIR/$BASE.html"
 if [ ! -f "$HTML" ]; then
