@@ -8,6 +8,7 @@ Usage:
 Checks:
   * no Mermaid code fences (use standalone SVG instead)
   * no raw <br> line breaks
+  * no LaTeX macros GitHub math rejects (e.g. \operatorname)
   * $$ display math only on its own line, with no list interruption
   * balanced $ inline math on every non-code line
   * inline math must not start/end with whitespace
@@ -31,6 +32,11 @@ INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 TABLE_ROW_RE = re.compile(r"^\s*\|.*\|\s*$")
 INLINE_MATH_RE = re.compile(r"(?<!\\)\$([^$\n]*?)(?<!\\)\$")
+DISALLOWED_MACROS_RE = re.compile(
+    r"\\(?:operatorname|DeclareMathOperator|newcommand|renewcommand|providecommand|"
+    r"newenvironment|renewenvironment|def|gdef|edef|xdef|require|href|class|style|"
+    r"cssId|htmlId|htmlClass|htmlStyle|bbox|unicode)\b"
+)
 
 
 def strip_code_spans(line: str) -> str:
@@ -93,6 +99,13 @@ def check_file(path: pathlib.Path) -> tuple[list[str], list[str]]:
             continue
 
         stripped = line.strip()
+
+        # GitHub's math renderer rejects these macros ("The following macros
+        # are not allowed: ..."). Use \mathrm / \text / \mathop instead.
+        for macro in DISALLOWED_MACROS_RE.findall(strip_code_spans(line)):
+            errors.append(
+                f"{path}:{idx}: LaTeX macro \\{macro} is not allowed on GitHub; use \\mathrm/\\text/\\mathop instead"
+            )
 
         # Display math delimiters must stand alone.
         if stripped == "$$":
