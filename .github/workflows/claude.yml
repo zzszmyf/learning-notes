@@ -35,6 +35,8 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           opencode_api_key: ${{ secrets.OPENCODE_GO_API_KEY }}
+          # Use DeepSeek V4.1 Flash for every model alias (Go subscription).
+          opencode_model: deepseek-v4.1-flash
           claude_args: |
             --allowedTools "mcp__deepseek-tools__*"
             --mcp-config '{"mcpServers":{"deepseek-tools":{"command":"/home/ubuntu/tools/node/bin/node","args":["/home/ubuntu/tools/claude-deepseek-tools-proxy/src/mcp.mjs"]}}}'
