@@ -12,6 +12,7 @@ scripts/
   lint_notes.py         # Markdown / LaTeX / SVG 静态检查
   render_notes.py       # Markdown → GitHub 风格 HTML（MathJax 公式）
   screenshot_doc.sh     # 渲染 HTML + 整页截图
+  preview_slices.sh     # 把长页面截图切成 1200px 左右分片，便于逐张目检
 preview/                # 渲染产物（已 gitignore，不提交）
 ```
 
@@ -34,8 +35,11 @@ preview/                # 渲染产物（已 gitignore，不提交）
 3. **截图 + 逐项目检**
    ```bash
    bash scripts/screenshot_doc.sh papers/<name>.md
+   bash scripts/preview_slices.sh papers/<name>.md
    ```
-   用 Read 工具打开 `preview/<name>.png` 逐屏看；同时把 `papers/assets/*.svg` 逐个在浏览器里打开截图检查（`$B goto file://$PWD/papers/assets/x.svg`）。
+   用 Read 工具逐张打开 `preview/slices/<name>-NN.png` 看（长图切分后更清晰；`papers/assets/*.svg` 已嵌在页面里，会一起出现在分片中）。
+
+   runner 只放行 `Bash(python3 scripts/*)` 和 `Bash(bash scripts/*)`：**不要自己写 `python3 -c`、`rm`、`mkdir` 之类的临时命令**去切图或清理，统一走 `scripts/` 下的脚本；需要新能力就提交到 `scripts/`。
 
    检查清单（发现任何一项不对都必须修掉再重跑）：
    - 公式：无裸露的 `$` / `$$`；行内公式与中文/标点间距正常；多行公式不溢出；表格里的公式不断列。
