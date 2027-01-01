@@ -62,6 +62,10 @@ rm -f "$SLICE_DIR/$BASE"-[0-9][0-9].png
 sleep 2
 HEIGHT="$("$B" js "document.documentElement.scrollHeight" 2>/dev/null | tail -1 | tr -dc '0-9')"
 [ -n "$HEIGHT" ] || { echo "ERROR: could not read page height" >&2; exit 1; }
+# Clip coordinates are relative to the current viewport; make it full-height
+# so every slice lies inside it.
+"$B" viewport "1280x$HEIGHT" >/dev/null
+sleep 0.5
 
 i=0
 start=0
